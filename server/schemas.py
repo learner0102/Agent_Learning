@@ -12,10 +12,15 @@ class LoginIn(BaseModel):
     username: str
     password: str
 
+class ChangePasswordIn(BaseModel):
+    old_password: str
+    new_password: str = Field(min_length=6, max_length=64)
+
 class UserOut(BaseModel):
     id: int
     username: str
     nickname: str
+    role: str = "user"
 
 class TokenOut(BaseModel):
     token: str

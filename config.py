@@ -9,14 +9,14 @@ load_dotenv()
 
 # ============ 模型配置 ============
 ## Qwen
-API_KEY = os.getenv("Qwen_API_KEY")
-BASE_URL = os.getenv("DB_URL")
-MODEL_NAME = os.getenv("MODEL_NAME", "qwen3.8-max")
+# API_KEY = os.getenv("Qwen_API_KEY")
+# BASE_URL = os.getenv("DB_URL")
+# MODEL_NAME = os.getenv("MODEL_NAME", "qwen3.8-max")
 
 ## Ollama
-# API_KEY = "Ollama"
-# BASE_URL = "http://127.0.0.1:11434/v1"
-# MODEL_NAME = "qwen3.5:0.8b"
+API_KEY = os.getenv("Ollama_API_KEY")
+BASE_URL = os.getenv("Ollama_DB_URL")
+MODEL_NAME = os.getenv("Ollama_MODEL_NAME", "qwen3.8-max")
 
 
 # ============ RAG配置 ============
@@ -27,6 +27,17 @@ TOP_K_RETRIEVAL = 5
 # ============ Agent配置 ============
 MAX_AGENT_STEPS = 5  # 最大循环步数，防止死循环
 TEMPERATURE = 0.7
+
+# ============ 安全过滤配置（输入审核，本地 0.5B 学生模型）============
+SAFETY_ENABLED = os.getenv("SAFETY_ENABLED", "true").lower() in ("1", "true", "yes", "on")
+SAFETY_MODEL_DIR = os.getenv("SAFETY_MODEL_DIR", "student/student_model_qwen25_05b")
+SAFETY_DEVICE = os.getenv("SAFETY_DEVICE", "cuda")
+
+# ============ 查询改写配置（后台 LLM 两阶段：清晰度判定 → 模糊才多表达扩展）============
+# 与本地 0.5B 安全模型无关；复用 MODEL_NAME，不单独配改写模型；关闭后检索直接用原查询
+REWRITE_ENABLED = os.getenv("REWRITE_ENABLED", "true").lower() in ("1", "true", "yes", "on")
+REWRITE_TIMEOUT = float(os.getenv("REWRITE_TIMEOUT", "5"))
+REWRITE_MAX_VARIANTS = int(os.getenv("REWRITE_MAX_VARIANTS", "3"))
 
 # ============ 日志配置 ============
 LOG_FILE = rf"study_line\eni\logs\agent_rag_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"

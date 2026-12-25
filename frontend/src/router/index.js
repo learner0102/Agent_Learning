@@ -18,6 +18,7 @@ const routes = [
       { path: 'chat/:sessionId?', name: 'Chat', component: () => import('../views/Chat.vue') },
       { path: 'documents', name: 'Documents', component: () => import('../views/Documents.vue') },
         { path: 'settings', name: 'Settings', component: () => import('../views/Settings.vue') },
+      { path: 'admin', name: 'Admin', component: () => import('../views/Admin.vue'), meta: { admin: true } },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: '/' },
@@ -35,6 +36,9 @@ router.beforeEach((to) => {
   }
   if (to.meta.public && auth.token) {
     return { path: '/' }
+  }
+  if (to.meta.admin && auth.user?.role !== 'admin') {
+    return { path: '/chat' }
   }
 })
 

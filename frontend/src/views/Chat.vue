@@ -8,6 +8,15 @@
       <p>在下方输入框直接提问，会自动创建会话</p>
 
       <div class="quick-input">
+        <el-dropdown trigger="click" @command="onAttachCommand">
+          <el-button :icon="Paperclip" :loading="docUploading" title="上传文档" />
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="session" :icon="Upload">上传到当前对话</el-dropdown-item>
+              <el-dropdown-item command="shared" :icon="FolderOpened">我的知识库（共享）</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
         <el-input
           v-model="draft"
           type="textarea"
@@ -49,6 +58,14 @@
                 {{ m.content }}
               </div>
               <template v-else>
+                <div v-if="m.clarify && m.clarify.length" class="clarify-box">
+                  <div class="clarify-title">你的问题可能有两种理解：</div>
+                  <div v-for="(opt, j) in m.clarify" :key="j" class="clarify-option">
+                    <span class="clarify-num">{{ j + 1 }}</span>
+                    <span>{{ opt }}</span>
+                  </div>
+                  <div class="clarify-hint">在下一条消息里告诉我更倾向哪一种即可</div>
+                </div>
                 <div v-if="m.content" class="bubble bot markdown" v-html="renderMd(m.content)" />
                 <div v-else class="bubble bot thinking">
                   <span class="dot" /><span class="dot" /><span class="dot" />
@@ -62,6 +79,15 @@
       </div>
 
       <footer class="chat-footer">
+        <el-dropdown trigger="click" @command="onAttachCommand">
+          <el-button :icon="Paperclip" :loading="docUploading" title="上传文档" />
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="session" :icon="Upload">上传到当前对话</el-dropdown-item>
+              <el-dropdown-item command="shared" :icon="FolderOpened">我的知识库（共享）</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
         <el-input
           v-model="draft"
           type="textarea"
@@ -79,6 +105,19 @@
         </el-button>
       </footer>
     </template>
+
+    <!-- 会话级文档栏：当前对话挂载的资料 -->
+    <div v-if="sessionDocs.length" class="session-docs">
+      <el-icon><Document /></el-icon>
+      <el-tag
+        v-for="d in sessionDocs" :key="d.id" size="small"
+        :type="d.status === 'indexed' ? 'success' : d.status === 'failed' ? 'danger' : 'warning'"
+        :title="d.filename"
+      >
+        {{ d.filename }}
+      </el-tag>
+    </div>
+    <input ref="fileInputRef" type="file" accept=".txt,.md" style="display:none" @change="onFileChosen" />
   </div>
 </template>
 
@@ -86,7 +125,7 @@
 import { ref, computed, watch, nextTick, onMounted, reactive } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Promotion, Loading } from '@element-plus/icons-vue'
+import { Promotion, Loading, Paperclip, Upload, FolderOpened, Document } from '@element-plus/icons-vue'
 import { marked } from 'marked'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/github.css'
@@ -106,6 +145,9 @@ const sending = ref(false)
 const loadingHistory = ref(false)
 const streamingMsg = ref(null)
 const bodyRef = ref(null)
+const sessionDocs = ref([])
+const docUploading = ref(false)
+const fileInputRef = ref(null)
 
 // ---------- Markdown 渲染 ----------
 marked.setOptions({
@@ -163,7 +205,68 @@ watch(sessionId, async (id) => {
   sessions.currentId = id
   if (id) sessions.bumpToTop(id)
   await loadHistory()
+  fetchSessionDocs()
 }, { immediate: true })
+
+// ---------- 会话文档上传 ----------
+async function fetchSessionDocs() {
+  if (!sessionId.value) {
+    sessionDocs.value = []
+    return
+  }
+  try {
+    const { data } = await api.get(`/sessions/${sessionId.value}/documents`)
+    sessionDocs.value = data
+  } catch {
+    sessionDocs.value = []
+  }
+}
+
+async function onAttachCommand(cmd) {
+  if (cmd === 'shared') {
+    // 共享库：跳转到原有知识库页面，带 from 便于返回当前会话
+    router.push(sessionId.value ? `/documents?from=${sessionId.value}` : '/documents')
+    return
+  }
+  // 会话级上传：新对话先创建会话拿 session_id
+  if (!sessionId.value) {
+    try {
+      const { data } = await api.post('/sessions', { title: '新会话' })
+      await sessions.fetchList()
+      router.replace(`/chat/${data.id}`)
+    } catch {
+      ElMessage.error('创建会话失败')
+      return
+    }
+  }
+  fileInputRef.value?.click()
+}
+
+async function onFileChosen(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  if (!/\.(txt|md)$/i.test(file.name)) {
+    ElMessage.error('只支持 .txt / .md 文件')
+    return
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    ElMessage.error('文件不能超过 5MB')
+    return
+  }
+  docUploading.value = true
+  try {
+    const fd = new FormData()
+    fd.append('file', file)
+    const { data } = await api.post(`/sessions/${sessionId.value}/documents`, fd)
+    ElMessage.success(`已上传：${data.filename}`)
+    await fetchSessionDocs()
+  } catch (err) {
+    ElMessage.error(err.response?.data?.detail || '上传失败')
+  } finally {
+    docUploading.value = false
+  }
+}
 
 // ---------- 发送 ----------
 function onKeydown(e) {
@@ -193,7 +296,7 @@ async function send() {
 
   try {
     const token = localStorage.getItem('token')
-    const resp = await fetch('/api/chat/stream', {
+    const resp = await fetch('/api/chat/stream-real', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -244,11 +347,20 @@ async function send() {
           assistantMsg.content += payload.text
           await scrollBottom()
         } else if (eventName === 'done') {
-          newSessionId = payload.session_id
+          // done 里若没带 session_id，不能把 session 事件给的值覆盖成 undefined（会导致会话分裂）
+          newSessionId = payload.session_id || newSessionId
           assistantMsg.meta =
             `⏱️ 步骤 ${payload.steps} · 🛠️ 工具 ${payload.tool_calls} 次` +
             (payload.auto_saved ? ' · 💾 已自动记忆' : '')
           await scrollBottom()
+        } else if (eventName === 'clarify') {
+          assistantMsg.clarify = payload.options || []
+          await scrollBottom()
+        } else if (eventName === 'thinking' || eventName === 'tool_start') {
+          // Show thinking indicator but keep appending to existing content
+          assistantMsg.thinking = payload.content || null
+        } else if (eventName === 'tool_done') {
+          assistantMsg.tool_result = payload.content?.slice(0, 80) || null
         } else if (eventName === 'error') {
           assistantMsg.content = '⚠️ ' + (payload.message || '未知错误')
         }
@@ -395,6 +507,44 @@ onMounted(() => {
   padding: 0 4px;
 }
 
+/* ---------- 澄清候选 ---------- */
+.clarify-box {
+  background: #f0f6ff;
+  border: 1px solid #c6dcf7;
+  border-radius: 12px;
+  border-bottom-left-radius: 4px;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #1f2329;
+}
+.clarify-title {
+  font-weight: 600;
+  color: #1a73e8;
+  margin-bottom: 6px;
+}
+.clarify-option {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  line-height: 1.6;
+  margin: 4px 0;
+}
+.clarify-num {
+  flex-shrink: 0;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: #1a73e8; color: #fff;
+  font-size: 11px;
+  display: inline-flex; align-items: center; justify-content: center;
+  margin-top: 3px;
+}
+.clarify-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #8a919f;
+}
+
 /* Markdown 内部微调 */
 .bubble.bot :deep(h1),
 .bubble.bot :deep(h2),
@@ -426,5 +576,27 @@ onMounted(() => {
   gap: 8px;
   align-items: flex-end;
   flex-shrink: 0;
+}
+
+/* ---------- 会话文档栏 ---------- */
+.session-docs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 24px;
+  border-top: 1px solid #e5e7eb;
+  background: #fff;
+  color: #8a919f;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.session-docs :deep(.el-tag) {
+  max-width: 220px;
+}
+.session-docs :deep(.el-tag__content) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

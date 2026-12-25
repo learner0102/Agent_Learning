@@ -13,5 +13,13 @@ __pycache__/
 *.db
 frontend/node_modules/*
 mysql_data/*
-Readme/
+Readme/*
+tests/*
+.gitignore
+*.md
+training/*
 tests/
+study_line/*
+dataset_classifiction/*
+student/*
+models/*

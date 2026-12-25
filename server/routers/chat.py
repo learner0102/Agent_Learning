@@ -168,3 +168,61 @@ async def chat_stream(body: ChatIn,
             "X-Accel-Buffering": "no",   # 禁用 nginx 缓冲
         },
     )
+
+@router.post("/chat/stream-real")
+async def chat_stream_real(body: ChatIn,
+                            user: User = Depends(get_current_user),
+                            db: Session = Depends(get_db)):
+    """True streaming SSE endpoint."""
+    from ..main import APP_CTX
+
+    if body.session_id:
+        s = db.query(SessionModel).filter_by(id=body.session_id, user_id=user.id).first()
+        if s is None:
+            raise HTTPException(404, "会话不存在或不属于你")
+    else:
+        title = body.message.strip()[:20] or "新会话"
+        s = SessionModel(id=uuid.uuid4().hex, user_id=user.id, title=title)
+        db.add(s); db.commit(); db.refresh(s)
+
+    sid = s.id
+    db.add(Message(session_id=sid, role="user", content=body.message))
+    db.commit()
+    uid = _uid(user)
+
+    async def event_gen():
+        yield _sse("session", {"session_id": sid})
+        final_answer_for_db = ""
+        try:
+            for chunk in APP_CTX.answer_once_stream(body.message, uid, sid):
+                evt = chunk.get("event", "")
+                if evt == "delta":
+                    data = {"text": chunk.get("text", "")}
+                elif evt == "done":
+                    final_answer_for_db = chunk.get("final_answer", "")
+                    data = {k: v for k, v in chunk.items() if k != "event"}
+                    data["session_id"] = sid  # 前端靠它在新会话首轮结束后跳 URL，缺失会导致会话分裂
+                elif evt == "result":
+                    data = chunk.get("data", {})
+                elif evt == "clarify":
+                    data = {k: v for k, v in chunk.items() if k != "event"}
+                else:
+                    data = {"content": chunk.get("content", "")}
+                yield _sse(evt, data)
+        except Exception as e:
+            logger.error(f"[Stream] Unexpected: {e}")
+            yield _sse("error", {"message": str(e)})
+        finally:
+            try:
+                db.add(Message(session_id=sid, role="assistant",
+                               content=final_answer_for_db))
+                s.updated_at = datetime.utcnow()
+                db.commit()
+            except Exception as e:
+                logger.warning(f"Commit failed: {e}")
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

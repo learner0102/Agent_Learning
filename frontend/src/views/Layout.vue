@@ -35,6 +35,9 @@
           </div>
           <template #dropdown>
             <el-dropdown-menu>
+              <el-dropdown-item v-if="auth.user?.role === 'admin'" command="admin">
+                <el-icon><UserFilled /></el-icon> 管理后台
+              </el-dropdown-item>
               <el-dropdown-item command="documents">
                 <el-icon><Document /></el-icon> 我的知识库
               </el-dropdown-item>
@@ -63,7 +66,7 @@
 <script setup>
 import { computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Delete, ArrowDown, Refresh, SwitchButton, Document, Setting } from '@element-plus/icons-vue'
+import { Plus, Delete, ArrowDown, Refresh, SwitchButton, Document, Setting, UserFilled } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import { useSessionsStore } from '../stores/sessions'
 import { useRoute, useRouter } from 'vue-router'
@@ -132,6 +135,9 @@ async function onCommand(cmd) {
   }
   else if (cmd === 'settings') {
     router.push('/settings')
+  }
+  else if (cmd === 'admin') {
+    router.push('/admin')
   }
 }
 </script>

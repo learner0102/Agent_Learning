@@ -1,0 +1,56 @@
+[33mcommit 96432a1a755adb9097bbb5b66ccb1f260c198cb3[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m
+Author: learner0102 <18265878812@163.com>
+Date:   Fri Dec 25 17:43:05 2026 +0800
+
+    Intent Recognition
+
+ .gitignore                                         |     11 [32m+[m[31m-[m
+ README.md                                          |    198 [32m+[m[31m-[m
+ agent.py                                           |    175 [32m+[m[31m-[m
+ app_core.py                                        |    123 [32m+[m[31m-[m
+ config.py                                          |     25 [32m+[m[31m-[m
+ dsml_parser.py                                     |    158 [32m+[m
+ eval.py                                            |     28 [32m+[m[31m-[m
+ frontend/src/router/index.js                       |      6 [32m+[m[31m-[m
+ frontend/src/views/Admin.vue                       |    273 [32m+[m
+ frontend/src/views/Chat.vue                        |    180 [32m+[m[31m-[m
+ frontend/src/views/Layout.vue                      |     10 [32m+[m[31m-[m
+ frontend/src/views/settings.vue                    |     84 [32m+[m[31m-[m
+ golden.json                                        |     32 [32m+[m
+ knowledge_base.py                                  |      6 [32m+[m[31m-[m
+ query_rewriter.py                                  |    191 [32m+[m
+ safety_guard.py                                    |    125 [32m+[m
+ server/deps.py                                     |      8 [32m+[m[31m-[m
+ server/main.py                                     |     38 [32m+[m[31m-[m
+ server/models.py                                   |     15 [32m+[m[31m-[m
+ server/routers/admin.py                            |    116 [32m+[m
+ server/routers/auth.py                             |     19 [32m+[m[31m-[m
+ server/routers/chat.py                             |     60 [32m+[m[31m-[m
+ server/routers/sessions.py                         |    109 [32m+[m[31m-[m
+ server/schemas.py                                  |      7 [32m+[m[31m-[m
+ student/student_model_qwen25_05b/added_tokens.json |     24 [32m+[m
+ .../student_model_qwen25_05b/chat_template.jinja   |     54 [32m+[m
+ student/student_model_qwen25_05b/config.json       |     54 [32m+[m
+ .../generation_config.json                         |     14 [32m+[m
+ student/student_model_qwen25_05b/merges.txt        | 151388 [32m++++[m
+ student/student_model_qwen25_05b/model.safetensors |    Bin [31m0[m -> [32m988097536[m bytes
+ .../special_tokens_map.json                        |     25 [32m+[m
+ student/student_model_qwen25_05b/tokenizer.json    | 757444 [32m++++++++++++++++++[m
+ .../student_model_qwen25_05b/tokenizer_config.json |    207 [32m+[m
+ student/student_model_qwen25_05b/vocab.json        |      1 [32m+[m
+ student/student_qwen25_05b/added_tokens.json       |     24 [32m+[m
+ student/student_qwen25_05b/chat_template.jinja     |     54 [32m+[m
+ student/student_qwen25_05b/config.json             |     54 [32m+[m
+ student/student_qwen25_05b/generation_config.json  |     14 [32m+[m
+ student/student_qwen25_05b/merges.txt              | 151388 [32m++++[m
+ student/student_qwen25_05b/model.safetensors       |    Bin [31m0[m -> [32m988097536[m bytes
+ student/student_qwen25_05b/special_tokens_map.json |     25 [32m+[m
+ student/student_qwen25_05b/tokenizer.json          | 757444 [32m++++++++++++++++++[m
+ student/student_qwen25_05b/tokenizer_config.json   |    207 [32m+[m
+ student/student_qwen25_05b/vocab.json              | 151645 [32m++++[m
+ student/test_student.py                            |    185 [32m+[m
+ test.py                                            |     22 [32m+[m[31m-[m
+ tools.py                                           |     47 [32m+[m[31m-[m
+ .../a7377d9b3bc6400f9962386cc2cee8cd.txt           |    102 [32m+[m
+ .../3d00cc121e5844a29094bf438d6cc2d0.txt           |    102 [32m+[m
+ 49 files changed, 1972390 insertions(+), 131 deletions(-)

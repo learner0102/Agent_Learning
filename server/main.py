@@ -13,6 +13,7 @@ from .routers import sessions as sessions_router
 from .routers import chat as chat_router
 from .routers import documents as documents_router
 from .routers import settings as settings_router
+from .routers import admin as admin_router
 import sys
 from pathlib import Path
 sys.path.append(str(Path(__file__).parent.parent))
@@ -25,6 +26,8 @@ APP_CTX = None
 async def lifespan(app: FastAPI):
     global APP_CTX
     Base.metadata.create_all(bind=engine)
+    _migrate_role_column()
+    _seed_admin()
     logger.info("数据库表已就绪")
 
     # 延迟到 lifespan 里构造，避免 import 时就加载模型（uvicorn --reload 会重复触发）
@@ -37,6 +40,38 @@ async def lifespan(app: FastAPI):
     )
     logger.info("模型加载完成")
     yield
+
+
+def _migrate_role_column():
+    """create_all 不会给已存在的表加列，这里补 users.role 的轻量迁移。"""
+    from sqlalchemy import inspect, text
+    cols = [c["name"] for c in inspect(engine).get_columns("users")]
+    if "role" not in cols:
+        with engine.begin() as conn:
+            conn.execute(text(
+                "ALTER TABLE users ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'user'"
+            ))
+        logger.info("[Migrate] users.role 列已添加")
+
+
+def _seed_admin():
+    """首次启动创建默认管理员 admin/admin123（已存在则跳过）。"""
+    from .db import SessionLocal
+    from .auth import hash_password
+    db = SessionLocal()
+    try:
+        if not db.query(models.User).filter_by(username="admin").first():
+            db.add(models.User(
+                username="admin",
+                password_hash=hash_password("admin123"),
+                nickname="管理员",
+                role="admin",
+            ))
+            db.commit()
+            logger.warning("[Admin] 已创建默认管理员 admin/admin123，请尽快修改密码")
+    finally:
+        db.close()
+
 
 app = FastAPI(title="RAG Agent API", lifespan=lifespan)
 
@@ -53,6 +88,7 @@ app.include_router(sessions_router.router)
 app.include_router(chat_router.router)
 app.include_router(documents_router.router)
 app.include_router(settings_router.router)
+app.include_router(admin_router.router)
 
 @app.get("/api/health")
 def health():

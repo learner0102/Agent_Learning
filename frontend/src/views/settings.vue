@@ -29,6 +29,17 @@
       </div>
     </section>
 
+    <!-- 账户安全 -->
+    <section class="block">
+      <div class="block-header">
+        <h3>账户安全</h3>
+        <el-button type="primary" plain size="small" :icon="Lock" @click="openPwdDialog">
+          修改密码
+        </el-button>
+      </div>
+      <p class="hint">修改密码后，当前登录仍然有效，下次登录请使用新密码。</p>
+    </section>
+
     <!-- 长期记忆 -->
     <section class="block">
       <div class="block-header">
@@ -101,6 +112,27 @@
         </el-button>
       </div>
     </section>
+
+    <!-- 修改密码弹窗 -->
+    <el-dialog v-model="pwdDialogVisible" title="修改密码" width="420px" :close-on-click-modal="false">
+      <el-form ref="pwdFormRef" :model="pwdForm" :rules="pwdRules" label-width="90px">
+        <el-form-item label="旧密码" prop="oldPassword">
+          <el-input v-model="pwdForm.oldPassword" type="password" show-password placeholder="请输入旧密码" />
+        </el-form-item>
+        <el-form-item label="新密码" prop="newPassword">
+          <el-input v-model="pwdForm.newPassword" type="password" show-password placeholder="至少 6 位" />
+        </el-form-item>
+        <el-form-item label="确认新密码" prop="confirmPassword">
+          <el-input v-model="pwdForm.confirmPassword" type="password" show-password placeholder="再次输入新密码" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="pwdDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="pwdSubmitting" @click="submitChangePassword">
+          确认修改
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -108,7 +140,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, Delete, Warning } from '@element-plus/icons-vue'
+import { ArrowLeft, Delete, Warning, Lock } from '@element-plus/icons-vue'
 import api from '../api'
 
 const router = useRouter()
@@ -118,6 +150,54 @@ const info = ref({
 })
 const memories = ref([])
 const memoriesLoading = ref(false)
+
+// ---------- 修改密码 ----------
+const pwdDialogVisible = ref(false)
+const pwdSubmitting = ref(false)
+const pwdFormRef = ref(null)
+const pwdForm = ref({ oldPassword: '', newPassword: '', confirmPassword: '' })
+
+const pwdRules = {
+  oldPassword: [{ required: true, message: '请输入旧密码', trigger: 'blur' }],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, max: 64, message: '密码长度 6~64 位', trigger: 'blur' },
+  ],
+  confirmPassword: [
+    { required: true, message: '请再次输入新密码', trigger: 'blur' },
+    {
+      validator: (rule, value, callback) => {
+        if (value !== pwdForm.value.newPassword) callback(new Error('两次输入的新密码不一致'))
+        else callback()
+      },
+      trigger: 'blur',
+    },
+  ],
+}
+
+function openPwdDialog() {
+  pwdForm.value = { oldPassword: '', newPassword: '', confirmPassword: '' }
+  pwdDialogVisible.value = true
+}
+
+async function submitChangePassword() {
+  try {
+    await pwdFormRef.value.validate()
+  } catch { return }
+  pwdSubmitting.value = true
+  try {
+    await api.post('/auth/change-password', {
+      old_password: pwdForm.value.oldPassword,
+      new_password: pwdForm.value.newPassword,
+    })
+    ElMessage.success('密码修改成功，下次登录请使用新密码')
+    pwdDialogVisible.value = false
+  } catch (e) {
+    ElMessage.error(e.response?.data?.detail || '密码修改失败')
+  } finally {
+    pwdSubmitting.value = false
+  }
+}
 
 async function fetchInfo() {
   try {

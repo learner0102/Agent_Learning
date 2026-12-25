@@ -7,6 +7,7 @@
     python study_line/eni/eval.py --with-answer   # 额外跑 Agent + LLM 判定回答正确率（慢）
     python study_line/eni/eval.py --limit 5       # 只评测前 5 条，快速验证
     python study_line/eni/eval.py --top-k 5       # 调整检索返回条数
+    python study_line/eni/eval.py --rewrite       # 开启查询改写（清晰度判定+多表达扩展），与默认做 A/B
 
 指标说明：
     Hit@k       = 至少命中 1 个期望关键词的用例占比（检索是否找对文档）
@@ -22,6 +23,7 @@ import os
 from typing import Dict, List, Tuple
 from config import logger, API_KEY, BASE_URL, MODEL_NAME
 from knowledge_base import KnowledgeBase
+from query_rewriter import expand_query, rrf_merge
 from langchain_openai import ChatOpenAI
 
 PAPER_PATH = r"study_line\eni\paper2.txt"
@@ -33,10 +35,24 @@ def load_golden(path: str) -> List[Dict]:
 
 
 # ================== 检索命中率评测（仅 retrieval 类） ==================
-def eval_retrieval(kb: KnowledgeBase, cases: List[Dict], top_k: int = 3) -> Dict:
+def _retrieve_contents(kb: KnowledgeBase, q: str, top_k: int, rewrite: bool) -> List[str]:
+    if not rewrite:
+        contents, _, _ = kb.retrieve_with_meta(q, top_k=top_k)
+        return contents
+    # 与工具层同款融合：原查询权重 1.0，改写 0.6，RRF 取 top_k
+    queries = expand_query(q)
+    weighted = []
+    for qi, vq in enumerate(queries):
+        c, s = kb.retrieve(vq, top_k=top_k)
+        weighted.append((1.0 if qi == 0 else 0.6, list(zip(c, s))))
+    return [c for c, _, _ in rrf_merge(weighted)[:top_k]]
+
+
+def eval_retrieval(kb: KnowledgeBase, cases: List[Dict], top_k: int = 3,
+                   rewrite: bool = False) -> Dict:
     ret_cases = [c for c in cases if c.get("type", "retrieval") == "retrieval"]
     print("\n" + "=" * 70)
-    print(f"RAG 检索质量评测  top_k={top_k}  检索类用例={len(ret_cases)}")
+    print(f"RAG 检索质量评测  top_k={top_k}  检索类用例={len(ret_cases)}  查询改写={'开' if rewrite else '关'}")
     print("=" * 70)
 
     groups: Dict[str, List[Dict]] = {}
@@ -46,7 +62,7 @@ def eval_retrieval(kb: KnowledgeBase, cases: List[Dict], top_k: int = 3) -> Dict
     total_hit = total_recall = total_n = 0
     miss_cases: List[Dict] = []
 
-    for diff in ["easy", "hard"]:
+    for diff in ["easy", "hard", "colloquial"]:
         group = groups.get(diff, [])
         if not group:
             continue
@@ -56,7 +72,7 @@ def eval_retrieval(kb: KnowledgeBase, cases: List[Dict], top_k: int = 3) -> Dict
         for i, case in enumerate(group, 1):
             q = case["question"]
             expected = [kw.lower() for kw in case["expected_keywords"]]
-            contents, _, _ = kb.retrieve_with_meta(q, top_k=top_k)
+            contents = _retrieve_contents(kb, q, top_k, rewrite)
             joined = "\n".join(contents).lower()
 
             hit_kws = [kw for kw in expected if kw in joined]
@@ -178,6 +194,8 @@ def main():
     parser.add_argument("--limit", type=int, default=0, help="只评测前 N 条（0=全部）")
     parser.add_argument("--with-answer", action=argparse.BooleanOptionalAction, default=False,
                         help="额外运行 Agent 评测回答正确率（较慢，需调用 LLM）")
+    parser.add_argument("--rewrite", action=argparse.BooleanOptionalAction, default=False,
+                        help="检索前做清晰度判定+查询改写（需调用后台 LLM），与默认关闭做 A/B")
     args = parser.parse_args()
 
     cases = load_golden(args.golden)
@@ -199,7 +217,7 @@ def main():
         kb.save_faiss(args.data_dir)
 
     # 1) 检索命中率
-    ret_metrics = eval_retrieval(kb, cases, top_k=args.top_k)
+    ret_metrics = eval_retrieval(kb, cases, top_k=args.top_k, rewrite=args.rewrite)
 
     # 2) 端到端回答正确率
     if args.with_answer:

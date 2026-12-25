@@ -184,5 +184,37 @@
     "question": "这份知识库文档的作者是谁？",
     "expected_keywords": [],
     "reference_answer": "知识库中不含作者信息，正确做法是明确说明无法回答，不得编造。"
+  },
+  {
+    "id": "colloquial_01_medical",
+    "type": "retrieval",
+    "difficulty": "colloquial",
+    "question": "那个AI看片子能把漏诊降多少来着？",
+    "expected_keywords": ["30%以上", "肺结节筛查", "CNN"],
+    "reference_answer": "深度学习辅助诊断系统可将早期肿瘤漏诊率降低30%以上，在肺结节筛查等任务中表现更优。"
+  },
+  {
+    "id": "colloquial_02_quantum",
+    "type": "retrieval",
+    "difficulty": "colloquial",
+    "question": "量子电脑现在到底搞到哪一步了？",
+    "expected_keywords": ["NISQ", "量子比特", "量子优越性"],
+    "reference_answer": "当前全球处于NISQ噪声中等规模量子计算阶段，主流机型实现几十至数百量子比特运算，并在特定任务上实现量子优越性。"
+  },
+  {
+    "id": "colloquial_03_disease",
+    "type": "retrieval",
+    "difficulty": "colloquial",
+    "question": "AI能不能提前好几年知道人会得啥病？",
+    "expected_keywords": ["糖尿病", "冠心病", "慢性肾病"],
+    "reference_answer": "AI疾病预测可识别糖尿病、高血压、冠心病、脑卒中、慢性肾病等慢性病的早期风险，并可提前3-5年预判。"
+  },
+  {
+    "id": "colloquial_04_climate",
+    "type": "retrieval",
+    "difficulty": "colloquial",
+    "question": "全球变暖再厉害下去，陆地上的物种会灭绝多少？",
+    "expected_keywords": ["1.5℃", "灭绝风险", "生态廊道"],
+    "reference_answer": "若全球升温突破1.5℃阈值，本世纪末将有15%-25%陆地物种面临极高灭绝风险。"
   }
 ]

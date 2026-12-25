@@ -24,3 +24,9 @@ def get_current_user(authorization: str = Header(...), db: Session = Depends(get
     if not u:
         raise HTTPException(401, "用户不存在")
     return u
+
+def get_current_admin(user: User = Depends(get_current_user)) -> User:
+    """管理员专用依赖：普通用户访问管理接口一律 403。"""
+    if (user.role or "user") != "admin":
+        raise HTTPException(403, "需要管理员权限")
+    return user

@@ -15,11 +15,14 @@ from typing import List
 from langchain_core.tools import StructuredTool, tool
 
 from knowledge_base import KnowledgeBase
+from query_rewriter import expand_query, rrf_merge
 from config import logger
 from db_utils import DB_PATH, DB_SCHEMA_HINT, run_db_query
 from contextvars import ContextVar
 
 _current_user_id: ContextVar[str] = ContextVar("current_user_id", default="__shared__")
+_current_session_id: ContextVar[str | None] = ContextVar("current_session_id", default=None)
+
 def set_current_user(user_id: str):
     """设置当前请求的 user_id。"""
     _current_user_id.set(user_id)
@@ -28,32 +31,50 @@ def get_current_user_id() -> str:
     """读取当前请求的 user_id。"""
     return _current_user_id.get()
 
+def set_current_session(session_id: str | None):
+    """设置当前请求的 session_id，供会话级知识库检索使用。"""
+    _current_session_id.set(session_id)
+
+def get_current_session_id() -> str | None:
+    return _current_session_id.get()
+
 
 # ---------------- 本地工具工厂 ----------------
 def create_search_tool(app_ctx):
     @tool
     def search_knowledge_base(query: str) -> str:
-        """从知识库中检索相关信息。包含公共知识库和用户上传的文档。"""
+        """从知识库中检索相关信息。覆盖会话文档、公共知识库和用户知识库；口语化/模糊查询会自动改写扩展。"""
         try:
             user_id = get_current_user_id()
+            session_id = get_current_session_id()
             shared_kb = app_ctx.default_kb
             user_kb = app_ctx.get_kb(user_id) if user_id != "__shared__" else None
+            session_kb = (app_ctx.get_session_kb(user_id, session_id)
+                          if session_id and user_id != "__shared__" else None)
 
-            merged = []
+            # 三源配额：会话文档最贴近当前话题，配额最高
+            sources = []
+            if session_kb and session_kb.vectorstore is not None:
+                sources.append((session_kb, 3))
             if shared_kb.vectorstore is not None:
-                c, s = shared_kb.retrieve(query, top_k=2)
-                merged.extend(zip(c, s))
+                sources.append((shared_kb, 2))
             if user_kb and user_kb.vectorstore is not None:
-                c, s = user_kb.retrieve(query, top_k=3)
-                merged.extend(zip(c, s))
+                sources.append((user_kb, 2))
 
-            if not merged:
+            # 清晰度判定 + 模糊才改写；原查询权重更高，防改写漂移稀释精度
+            queries = expand_query(query)
+            weighted_lists = []
+            for qi, q in enumerate(queries):
+                weight = 1.0 if qi == 0 else 0.6
+                for kb, quota in sources:
+                    c, s = kb.retrieve(q, top_k=quota)
+                    weighted_lists.append((weight, list(zip(c, s))))
+
+            ranked = rrf_merge(weighted_lists)[:5]
+            if not ranked:
                 return "知识库中未找到相关信息"
-
-            merged.sort(key=lambda x: x[1], reverse=True)
-            merged = merged[:5]
-            contents = [c for c, _ in merged]
-            scores = [s for _, s in merged]
+            contents = [c for c, _, _ in ranked]
+            scores = [sim for _, sim, _ in ranked]
             return shared_kb.format_retrieved_context(contents, scores)
         except Exception as e:
             logger.error(f"检索失败: {e}")

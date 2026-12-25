@@ -219,7 +219,9 @@ class KnowledgeBase:
         start_time = time.time()
         docs_with_scores = self.vectorstore.similarity_search_with_score(query, k=top_k)
         contents = [doc.page_content for doc, _ in docs_with_scores]
-        scores = [float(score) for _, score in docs_with_scores]
+        # FAISS 默认返回平方 L2 距离（越小越相似）；归一化向量下余弦相似度 = 1 - d²/2
+        # 统一在出口转成相似度，下游排序/相关度标签才是"越大越相关"
+        scores = [max(-1.0, min(1.0, 1.0 - float(score) / 2.0)) for _, score in docs_with_scores]
         metas = [doc.metadata for doc, _ in docs_with_scores]
 
         for i, (content, score) in enumerate(zip(contents, scores)):
